@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'registration_success_screen.dart';
+import '../models/registration_draft.dart';
+import 'otp_verification_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -244,29 +245,53 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void register() {
-    if (phoneController.text.trim().isEmpty ||
-        passwordController.text.isEmpty ||
-        confirmPasswordController.text.isEmpty) {
+    final phone = phoneController.text.trim();
+    final password = passwordController.text;
+    final confirmPassword = confirmPasswordController.text;
+
+    if (phone.isEmpty || password.isEmpty || confirmPassword.isEmpty) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Semua kolom harus diisi!')));
       return;
     }
 
-    if (passwordController.text != confirmPasswordController.text) {
+    if (!RegExp(r'^\d{9,15}$').hasMatch(phone)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nomor telepon harus 9 sampai 15 digit angka!'),
+        ),
+      );
+      return;
+    }
+
+    if (password.length < 8) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password minimal 8 karakter!')),
+      );
+      return;
+    }
+
+    if (password != confirmPassword) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Konfirmasi password tidak cocok!')),
       );
       return;
     }
 
-    // SIMULASI: validasi Front-End berhasil.
-    // Belum melakukan pendaftaran ke server.
+    final draft = RegistrationDraft(
+      noTelp: phone,
+      password: password,
+      passwordConfirmation: confirmPassword,
+    );
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => const RegistrationSuccessScreen(),
+        builder: (context) => OtpVerificationScreen(
+          phoneNumber: phone,
+          registrationDraft: draft,
+        ),
       ),
     );
   }

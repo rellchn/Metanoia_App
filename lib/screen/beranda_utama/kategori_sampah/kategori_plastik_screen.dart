@@ -1,5 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../models/jenis_sampah.dart';
+import '../../../repositories/katalog_repository.dart';
+import '../../../services/api_client.dart';
+import '../../../utils/formatters.dart';
+
 class KategoriPlastikScreen extends StatefulWidget {
   const KategoriPlastikScreen({super.key});
 
@@ -12,38 +17,43 @@ class _KategoriPlastikScreenState extends State<KategoriPlastikScreen> {
   static const Color background = Color(0xFFEEEEEE);
   static const Color yellow = Color(0xFFF5D77C);
 
-  final List<String> kodePlastik = [
-    'POS',
-    'P06',
-    'P07',
-    'P08',
-    'P09',
-    'P10',
-    'P11',
-    'P12',
-    'P14',
-    'P17',
-    'P20',
-    'P21',
-    'P22',
-    'P23',
-    'P25',
-    'P26',
-    'P29',
-    'P31',
-    'P35',
-    'P37',
-    'P38',
-  ];
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-
+    _loadData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _tampilkanPeringatan();
     });
+  }
+
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    setState(() {
+      _errorMessage = null;
+    });
+
+    try {
+      await KatalogRepository.instance.load(forceRefresh: forceRefresh);
+      if (mounted) setState(() {});
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.displayMessage;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Gagal memuat data kategori plastik.';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal memuat data kategori plastik.')),
+      );
+    }
   }
 
   void _tampilkanPeringatan() {
@@ -102,6 +112,8 @@ class _KategoriPlastikScreenState extends State<KategoriPlastikScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final repo = KatalogRepository.instance;
+
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
@@ -114,77 +126,130 @@ class _KategoriPlastikScreenState extends State<KategoriPlastikScreen> {
         ),
         centerTitle: true,
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-            decoration: const BoxDecoration(
-              color: teal,
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
-            ),
-            child: const Text(
-              'Pilih jenis sampah plastik yang ingin kamu lihat.',
-              style: TextStyle(color: Colors.white, fontSize: 13),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-            child: Row(
-              children: [
-                const Text(
-                  'Kategori Plastik',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                ),
-                const Spacer(),
-                Text(
-                  '${kodePlastik.length} jenis',
-                  style: const TextStyle(color: Colors.black54, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-              itemCount: kodePlastik.length,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: 12,
-                mainAxisSpacing: 12,
-                childAspectRatio: 0.88,
-              ),
-              itemBuilder: (context, index) {
-                final kode = kodePlastik[index];
+      body: ValueListenableBuilder<bool>(
+        valueListenable: repo.isLoading,
+        builder: (context, loading, _) {
+          return ValueListenableBuilder<List<JenisSampah>>(
+            valueListenable: repo.items,
+            builder: (context, _, _) {
+              final items = repo.byKategori('Plastik');
 
-                return _KartuJenisPlastik(
-                  kode: kode,
-                  teal: teal,
-                  yellow: yellow,
-                );
-              },
-            ),
-          ),
-        ],
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                    decoration: const BoxDecoration(
+                      color: teal,
+                      borderRadius: BorderRadius.vertical(
+                        bottom: Radius.circular(20),
+                      ),
+                    ),
+                    child: const Text(
+                      'Pilih jenis sampah plastik yang ingin kamu lihat.',
+                      style: TextStyle(color: Colors.white, fontSize: 13),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+                    child: Row(
+                      children: [
+                        const Text(
+                          'Kategori Plastik',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '${items.length} jenis',
+                          style: const TextStyle(
+                            color: Colors.black54,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: loading && items.isEmpty
+                        ? const Center(
+                            child: CircularProgressIndicator(color: teal),
+                          )
+                        : items.isEmpty
+                        ? RefreshIndicator(
+                            color: teal,
+                            onRefresh: () => _loadData(forceRefresh: true),
+                            child: ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: [
+                                const SizedBox(height: 120),
+                                Center(
+                                  child: Text(
+                                    _errorMessage ??
+                                        'Belum ada jenis sampah plastik.',
+                                    style: const TextStyle(
+                                      color: Colors.grey,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : RefreshIndicator(
+                            color: teal,
+                            onRefresh: () => _loadData(forceRefresh: true),
+                            child: GridView.builder(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                              itemCount: items.length,
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                    childAspectRatio: 0.88,
+                                  ),
+                              itemBuilder: (context, index) {
+                                return _KartuJenisPlastik(
+                                  item: items[index],
+                                  teal: teal,
+                                  yellow: yellow,
+                                );
+                              },
+                            ),
+                          ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }
 }
 
 class _KartuJenisPlastik extends StatelessWidget {
-  final String kode;
+  final JenisSampah item;
   final Color teal;
   final Color yellow;
 
   const _KartuJenisPlastik({
-    required this.kode,
+    required this.item,
     required this.teal,
     required this.yellow,
   });
 
   @override
   Widget build(BuildContext context) {
+    final hargaText = item.hargaSudahDipilah != null
+        ? AppFormatters.rupiah(item.hargaSudahDipilah!)
+        : 'Belum tersedia';
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -198,17 +263,23 @@ class _KartuJenisPlastik extends StatelessWidget {
             flex: 4,
             child: Padding(
               padding: const EdgeInsets.all(4),
-              child: Image.asset(
-                'assets/images/jenis_sampah/$kode.png',
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(
-                    Icons.recycling,
-                    color: Color(0xFF9DB8B7),
-                    size: 35,
-                  );
-                },
-              ),
+              child: item.gambarUrl != null
+                  ? Image.network(
+                      item.gambarUrl!,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) {
+                        return const Icon(
+                          Icons.recycling,
+                          color: Color(0xFF9DB8B7),
+                          size: 35,
+                        );
+                      },
+                    )
+                  : const Icon(
+                      Icons.recycling,
+                      color: Color(0xFF9DB8B7),
+                      size: 35,
+                    ),
             ),
           ),
           Expanded(
@@ -223,7 +294,7 @@ class _KartuJenisPlastik extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          kode,
+                          item.kode,
                           style: TextStyle(
                             color: teal,
                             fontSize: 11,
@@ -231,13 +302,30 @@ class _KartuJenisPlastik extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
-                          'Nama dan deskripsi jenis sampah',
+                        Text(
+                          item.nama,
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 8, color: Colors.black87),
+                          style: const TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                          ),
                         ),
+                        if (item.deskripsi.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            item.deskripsi,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 7,
+                              color: Colors.black54,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -249,12 +337,12 @@ class _KartuJenisPlastik extends StatelessWidget {
                     vertical: 3,
                     horizontal: 2,
                   ),
-                  child: const Text(
-                    'Harga: Belum tersedia',
+                  child: Text(
+                    hargaText,
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 7,
                       fontWeight: FontWeight.bold,
                       color: Colors.black87,

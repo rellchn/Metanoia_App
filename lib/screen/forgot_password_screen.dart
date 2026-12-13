@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'otp_verification_screen.dart';
-
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
 
@@ -156,7 +154,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   // FUNGSI KIRIM KODE
   void sendCode() {
-    if (phoneController.text.isEmpty) {
+    if (phoneController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Masukkan nomor telepon terlebih dahulu!'),
@@ -165,16 +163,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       return;
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            OtpVerificationScreen(phoneNumber: phoneController.text),
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Fitur lupa password belum tersedia. Hubungi petugas BSSE.',
+        ),
       ),
     );
   }
-
-  // TODO:
-  // Hubungkan ke Firebase Authentication atau API
-  // untuk mengirimkan kode OTP 6 digit.
 }

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../services/api_client.dart';
+import '../services/auth_services.dart';
 import 'register_screen.dart';
 import 'forgot_password_screen.dart';
 import 'beranda_utama/home_screen.dart';
@@ -19,6 +21,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController passwordController = TextEditingController();
 
   bool obscurePassword = true;
+  bool isLoading = false;
 
   static const Color teal = Color(0xFF5B8E8B);
   static const Color purple = Color(0xFF9747FF);
@@ -216,7 +219,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: double.infinity,
                               height: 29,
                               child: ElevatedButton(
-                                onPressed: login,
+                                onPressed: isLoading ? null : login,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: teal,
                                   foregroundColor: Colors.white,
@@ -225,13 +228,22 @@ class _LoginScreenState extends State<LoginScreen> {
                                     borderRadius: BorderRadius.circular(5),
                                   ),
                                 ),
-                                child: const Text(
-                                  'Masuk',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
+                                child: isLoading
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Text(
+                                        'Masuk',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
                               ),
                             ),
 
@@ -297,9 +309,11 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // FUNGSI LOGIN - PENGUJIAN FRONT END
-  void login() {
-    if (phoneController.text.isEmpty || passwordController.text.isEmpty) {
+  Future<void> login() async {
+    final noTelp = phoneController.text.trim();
+    final password = passwordController.text;
+
+    if (noTelp.isEmpty || password.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Silahkan isi nomor telepon dan password!'),
@@ -308,13 +322,34 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    // PENGUJIAN NAVIGASI SAJA
-    // Belum melakukan autentikasi akun.
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const HomeScreen()),
-      (route) => false,
-    );
-    // TODO: Hubungkan dengan API / Firebase
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      await AuthService.instance.login(noTelp: noTelp, password: password);
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Terjadi kesalahan saat masuk.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 }

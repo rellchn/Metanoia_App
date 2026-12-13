@@ -1,12 +1,25 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../config/api_config.dart';
+import '../models/registration_draft.dart';
 import 'new_password_screen.dart';
+import 'registration_success_screen.dart';
 
 class OtpVerificationScreen extends StatefulWidget {
   final String phoneNumber;
+  final RegistrationDraft? registrationDraft;
+  final bool? otpUjiOverride;
+  final bool? isDebugOverride;
 
-  const OtpVerificationScreen({super.key, required this.phoneNumber});
+  const OtpVerificationScreen({
+    super.key,
+    required this.phoneNumber,
+    this.registrationDraft,
+    this.otpUjiOverride,
+    this.isDebugOverride,
+  });
 
   @override
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
@@ -17,9 +30,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   static const Color background = Color(0xFFEEEEEE);
   static const Color errorRed = Colors.red;
 
-  // KODE OTP SIMULASI
-  // Untuk pengujian front end saja.
-  // Nantinya diganti dengan kode dari backend.
   static const String demoOtp = '123456';
 
   late List<TextEditingController> otpControllers;
@@ -35,6 +45,32 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     otpControllers = List.generate(6, (index) => TextEditingController());
 
     focusNodes = List.generate(6, (index) => FocusNode());
+
+    final isOtpUji = widget.otpUjiOverride ?? ApiConfig.otpUji;
+    final isDebug = widget.isDebugOverride ?? kDebugMode;
+
+    if (ApiConfig.shouldShowDebugOtpHint(
+      isDebug: isDebug,
+      otpUjiValue: isOtpUji,
+    )) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Mode uji: kode OTP 123456')),
+        );
+      });
+    } else if (!isOtpUji) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Verifikasi OTP belum tersedia. Hubungi petugas BSSE.',
+            ),
+          ),
+        );
+      });
+    }
   }
 
   @override
@@ -251,9 +287,20 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
     );
   }
 
-  // VERIFIKASI OTP
   Future<void> verifyOtp() async {
     FocusScope.of(context).unfocus();
+
+    final isOtpUji = widget.otpUjiOverride ?? ApiConfig.otpUji;
+    if (!isOtpUji) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Verifikasi OTP belum tersedia. Hubungi petugas BSSE.',
+          ),
+        ),
+      );
+      return;
+    }
 
     if (otpCode.length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -262,23 +309,6 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       return;
     }
 
-    setState(() {
-      isLoading = true;
-      showOtpError = false;
-    });
-
-    // SIMULASI VERIFIKASI OTP
-    // Nantinya diganti dengan verifikasi dari backend.
-
-    await Future.delayed(const Duration(seconds: 2));
-
-    if (!mounted) return;
-
-    setState(() {
-      isLoading = false;
-    });
-
-    // JIKA OTP SALAH
     if (otpCode != demoOtp) {
       setState(() {
         showOtpError = true;
@@ -286,7 +316,22 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
       return;
     }
 
-    // JIKA OTP BENAR
+    setState(() {
+      showOtpError = false;
+    });
+
+    if (widget.registrationDraft != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => RegistrationSuccessScreen(
+            registrationDraft: widget.registrationDraft,
+          ),
+        ),
+      );
+      return;
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const NewPasswordScreen()),

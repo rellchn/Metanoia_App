@@ -1,27 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-class SampahItem {
-  final String kode;
-  final String nama;
-  final String deskripsi;
-  final String harga;
-  final String gambar;
-
-  const SampahItem({
-    required this.kode,
-    required this.nama,
-    required this.deskripsi,
-    required this.harga,
-    required this.gambar,
-  });
-}
-
-class SampahKategori {
-  final String nama;
-  final List<SampahItem> items;
-
-  const SampahKategori({required this.nama, required this.items});
-}
+import '../../models/jenis_sampah.dart';
+import '../../repositories/katalog_repository.dart';
+import '../../services/api_client.dart';
+import '../../utils/formatters.dart';
 
 class JenisSampahScreen extends StatefulWidget {
   const JenisSampahScreen({super.key});
@@ -35,351 +17,42 @@ class _JenisSampahScreenState extends State<JenisSampahScreen> {
   static const Color background = Color(0xFFEEEEEE);
   static const Color yellow = Color(0xFFFFE45C);
 
-  // ==================================================
-  // DATA JENIS SAMPAH
-  // Nama foto otomatis mengikuti kode sampah.
-  // Contoh: POS.png, P06.png, K01.png, A3.png.
-  // ==================================================
-
-  static const List<SampahKategori> daftarKategori = [
-    SampahKategori(
-      nama: 'Plastik',
-      items: [
-        SampahItem(
-          kode: 'POS',
-          nama: 'Gelas / Cup Bening Bersih',
-          deskripsi: 'Gelas plastik bening tanpa warna',
-          harga: 'Rp 3.000',
-          gambar: 'assets/images/jenis_sampah/POS.png',
-        ),
-        SampahItem(
-          kode: 'P06',
-          nama: 'Botol Putih',
-          deskripsi: 'Botol plastik putih yang bersih',
-          harga: 'Rp 800',
-          gambar: 'assets/images/jenis_sampah/P06.png',
-        ),
-        SampahItem(
-          kode: 'P07',
-          nama: 'Ember Warna Campur',
-          deskripsi: 'Wadah plastik berbagai warna',
-          harga: 'Rp 2.500',
-          gambar: 'assets/images/jenis_sampah/P07.png',
-        ),
-        SampahItem(
-          kode: 'P08',
-          nama: 'Ember Hitam',
-          deskripsi: 'Jenis ember berbahan plastik',
-          harga: 'Rp 500',
-          gambar: 'assets/images/jenis_sampah/P08.png',
-        ),
-        SampahItem(
-          kode: 'P09',
-          nama: 'Gelas Sablon / Ale-ale',
-          deskripsi: 'Gelas bekas kemasan minuman',
-          harga: 'Rp 1.000',
-          gambar: 'assets/images/jenis_sampah/P09.png',
-        ),
-        SampahItem(
-          kode: 'P10',
-          nama: 'Gelas / Cup Bening Bersih',
-          deskripsi: 'Gelas plastik bening yang bersih',
-          harga: 'Rp 5.900',
-          gambar: 'assets/images/jenis_sampah/P10.png',
-        ),
-        SampahItem(
-          kode: 'P11',
-          nama: 'PET Bening Bersih',
-          deskripsi: 'Botol plastik PET bening',
-          harga: 'Rp 6.100',
-          gambar: 'assets/images/jenis_sampah/P11.png',
-        ),
-        SampahItem(
-          kode: 'P12',
-          nama: 'Gelas Sablon / Ale-ale',
-          deskripsi: 'Gelas plastik sablon bekas minuman',
-          harga: 'Rp 5.500',
-          gambar: 'assets/images/jenis_sampah/P12.png',
-        ),
-        SampahItem(
-          kode: 'P14',
-          nama: 'PET Berwarna',
-          deskripsi: 'Botol plastik berwarna',
-          harga: 'Rp 1.500',
-          gambar: 'assets/images/jenis_sampah/P14.png',
-        ),
-        SampahItem(
-          kode: 'P17',
-          nama: 'Plastik Kresek',
-          deskripsi: 'Plastik HDPE dan LDPE',
-          harga: 'Rp 300',
-          gambar: 'assets/images/jenis_sampah/P17.png',
-        ),
-        SampahItem(
-          kode: 'P20',
-          nama: 'KIRASAN, IMPILK, PS WARNA, AKRILIK',
-          deskripsi: 'Plastik aneka warna dan jenis',
-          harga: 'Rp 800',
-          gambar: 'assets/images/jenis_sampah/P20.png',
-        ),
-        SampahItem(
-          kode: 'P21',
-          nama: 'PS KRISTAL BENING',
-          deskripsi: 'Plastik bening berbahan PS',
-          harga: 'Rp 3.500',
-          gambar: 'assets/images/jenis_sampah/P21.png',
-        ),
-        SampahItem(
-          kode: 'P22',
-          nama: 'TUTUP BOTOL AIR MINERAL',
-          deskripsi: 'Tutup botol plastik aneka warna',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P22.png',
-        ),
-        SampahItem(
-          kode: 'P23',
-          nama: 'PVC',
-          deskripsi: 'Pipa paralon dan material PVC',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P23.png',
-        ),
-        SampahItem(
-          kode: 'P25',
-          nama: 'TUTUP GALON',
-          deskripsi: 'Tutup galon air minum',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P25.png',
-        ),
-        SampahItem(
-          kode: 'P26',
-          nama: 'GALON UTUH/BIJI',
-          deskripsi: 'Galon plastik utuh atau pecahan',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P26.png',
-        ),
-        SampahItem(
-          kode: 'P29',
-          nama: 'KASET CD',
-          deskripsi: 'CD, DVD, dan kaset bekas',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P29.png',
-        ),
-        SampahItem(
-          kode: 'P31',
-          nama: 'KARUNG PLASTIK',
-          deskripsi: 'Karung plastik bekas',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P31.png',
-        ),
-        SampahItem(
-          kode: 'P35',
-          nama: 'PLASTIK CAMPUR BOTOL',
-          deskripsi: 'Plastik campuran dan botol plastik',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P35.png',
-        ),
-        SampahItem(
-          kode: 'P37',
-          nama: 'BUBBLE WRAP BENING',
-          deskripsi: 'Bubble wrap bening bekas',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P37.png',
-        ),
-        SampahItem(
-          kode: 'P38',
-          nama: 'BUBBLE WRAP HITAM/WARNA',
-          deskripsi: 'Bubble wrap hitam atau berwarna',
-          harga: 'Rp -',
-          gambar: 'assets/images/jenis_sampah/P38.png',
-        ),
-      ],
-    ),
-
-    SampahKategori(
-      nama: 'Kertas',
-      items: [
-        SampahItem(
-          kode: 'K01',
-          nama: 'Kertas Putih Arsip',
-          deskripsi: 'Kertas putih yang sudah tidak terpakai',
-          harga: 'Rp 1.600',
-          gambar: 'assets/images/jenis_sampah/K01.png',
-        ),
-        SampahItem(
-          kode: 'K02',
-          nama: 'TETRAPACK BERSIH',
-          deskripsi: 'Kemasan susu dan minuman',
-          harga: 'Rp 300',
-          gambar: 'assets/images/jenis_sampah/K02.png',
-        ),
-        SampahItem(
-          kode: 'K03',
-          nama: 'KERTAS BURAM/CD',
-          deskripsi: 'Koran bekas dan kertas buram',
-          harga: 'Rp 700',
-          gambar: 'assets/images/jenis_sampah/K03.png',
-        ),
-        SampahItem(
-          kode: 'K04',
-          nama: 'Koran Bagus',
-          deskripsi: 'Koran yang masih dalam kondisi baik',
-          harga: 'Rp 3.200',
-          gambar: 'assets/images/jenis_sampah/K04.png',
-        ),
-        SampahItem(
-          kode: 'KOS',
-          nama: 'Majalah/Duplek/Karton/Selongsong',
-          deskripsi: 'Kertas majalah dan berbagai karton',
-          harga: 'Rp 700',
-          gambar: 'assets/images/jenis_sampah/KOS.png',
-        ),
-        SampahItem(
-          kode: 'K06',
-          nama: 'DUS/KARDUS',
-          deskripsi: 'Kardus bekas',
-          harga: 'Rp 1.800',
-          gambar: 'assets/images/jenis_sampah/K06.png',
-        ),
-        SampahItem(
-          kode: 'K07',
-          nama: 'Kertas Campur',
-          deskripsi: 'Kertas campuran dan arsip',
-          harga: 'Rp 400',
-          gambar: 'assets/images/jenis_sampah/K07.png',
-        ),
-        SampahItem(
-          kode: 'K09',
-          nama: 'DUPLEK TELOR',
-          deskripsi: 'Tempat telur dari bahan duplek',
-          harga: 'Rp 600',
-          gambar: 'assets/images/jenis_sampah/K09.png',
-        ),
-        SampahItem(
-          kode: 'K10',
-          nama: 'TABLOID',
-          deskripsi: 'Kertas tabloid dan majalah',
-          harga: 'Rp 700',
-          gambar: 'assets/images/jenis_sampah/K10.png',
-        ),
-      ],
-    ),
-
-    SampahKategori(
-      nama: 'Logam',
-      items: [
-        SampahItem(
-          kode: 'A3',
-          nama: 'ALUMINIUM',
-          deskripsi: 'Kaleng, aluminium, dan material aluminium',
-          harga: 'Rp 10.000',
-          gambar: 'assets/images/jenis_sampah/A3.png',
-        ),
-        SampahItem(
-          kode: 'L01',
-          nama: 'BESI',
-          deskripsi: 'Besi dan berbagai material besi',
-          harga: 'Rp 2.700',
-          gambar: 'assets/images/jenis_sampah/L01.png',
-        ),
-        SampahItem(
-          kode: '501',
-          nama: 'SENG',
-          deskripsi: 'Seng lembaran dan berbagai potongan seng',
-          harga: 'Rp 2.000',
-          gambar: 'assets/images/jenis_sampah/501.png',
-        ),
-        SampahItem(
-          kode: '502',
-          nama: 'PER KASUR/KAWAT',
-          deskripsi: 'Per kasur dan berbagai jenis kawat',
-          harga: 'Rp 800',
-          gambar: 'assets/images/jenis_sampah/502.png',
-        ),
-        SampahItem(
-          kode: '503',
-          nama: 'Tutup Botol Aluminium',
-          deskripsi: 'Tutup botol berbahan aluminium',
-          harga: 'Rp 2.000',
-          gambar: 'assets/images/jenis_sampah/503.png',
-        ),
-        SampahItem(
-          kode: 'T01',
-          nama: 'TEMBAGA',
-          deskripsi: 'Kawat tembaga',
-          harga: 'Rp 40.000',
-          gambar: 'assets/images/jenis_sampah/T01.png',
-        ),
-        SampahItem(
-          kode: 'T02',
-          nama: 'KUNINGAN',
-          deskripsi: 'Material kuningan',
-          harga: 'Rp 20.000',
-          gambar: 'assets/images/jenis_sampah/T02.png',
-        ),
-      ],
-    ),
-
-    SampahKategori(
-      nama: 'Kaca',
-      items: [
-        SampahItem(
-          kode: '808',
-          nama: 'BELING',
-          deskripsi: 'Pecahan kaca, botol, dan kaca lainnya',
-          harga: 'Rp 200',
-          gambar: 'assets/images/jenis_sampah/808.png',
-        ),
-        SampahItem(
-          kode: '809',
-          nama: 'BOTOL INTISARI',
-          deskripsi: 'Botol kaca bekas minuman',
-          harga: 'Rp 400',
-          gambar: 'assets/images/jenis_sampah/809.png',
-        ),
-        SampahItem(
-          kode: '810',
-          nama: 'BOTOL BIR BINTANG',
-          deskripsi: 'Botol kaca bekas minuman',
-          harga: 'Rp 500',
-          gambar: 'assets/images/jenis_sampah/810.png',
-        ),
-        SampahItem(
-          kode: '811',
-          nama: 'Botol Kecap',
-          deskripsi: 'Botol kaca bekas kecap',
-          harga: 'Rp 300',
-          gambar: 'assets/images/jenis_sampah/811.png',
-        ),
-      ],
-    ),
-
-    SampahKategori(
-      nama: 'Lainnya',
-      items: [
-        SampahItem(
-          kode: 'C01',
-          nama: 'ACCU',
-          deskripsi: 'Aki motor atau mobil',
-          harga: 'Rp 5.000',
-          gambar: 'assets/images/jenis_sampah/C01.png',
-        ),
-        SampahItem(
-          kode: 'C02',
-          nama: 'JELANTAH',
-          deskripsi: 'Minyak goreng bekas yang tidak terpakai',
-          harga: 'Rp 6.500',
-          gambar: 'assets/images/jenis_sampah/C02.png',
-        ),
-      ],
-    ),
-  ];
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    _loadData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) tampilkanPeringatanHarga();
     });
+  }
+
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    setState(() {
+      _errorMessage = null;
+    });
+
+    try {
+      await KatalogRepository.instance.load(forceRefresh: forceRefresh);
+      if (mounted) setState(() {});
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.displayMessage;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Gagal memuat data jenis sampah.';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal memuat data jenis sampah.')),
+      );
+    }
   }
 
   void tampilkanPeringatanHarga() {
@@ -467,7 +140,11 @@ class _JenisSampahScreenState extends State<JenisSampahScreen> {
     );
   }
 
-  Widget kartuSampah(SampahItem item) {
+  Widget kartuSampah(JenisSampah item) {
+    final hargaText = item.hargaSudahDipilah != null
+        ? AppFormatters.rupiah(item.hargaSudahDipilah!)
+        : 'Belum tersedia';
+
     return Container(
       height: 82,
       decoration: BoxDecoration(
@@ -494,13 +171,15 @@ class _JenisSampahScreenState extends State<JenisSampahScreen> {
               borderRadius: BorderRadius.circular(5),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Image.asset(
-              item.gambar,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return const Icon(Icons.recycling, size: 34, color: teal);
-              },
-            ),
+            child: item.gambarUrl != null
+                ? Image.network(
+                    item.gambarUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const Icon(Icons.recycling, size: 34, color: teal);
+                    },
+                  )
+                : const Icon(Icons.recycling, size: 34, color: teal),
           ),
           Expanded(
             child: Column(
@@ -554,7 +233,7 @@ class _JenisSampahScreenState extends State<JenisSampahScreen> {
                   alignment: Alignment.center,
                   color: yellow,
                   child: Text(
-                    item.harga,
+                    hargaText,
                     style: const TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.bold,
@@ -570,7 +249,7 @@ class _JenisSampahScreenState extends State<JenisSampahScreen> {
     );
   }
 
-  Widget daftarKartu(List<SampahItem> items) {
+  Widget daftarKartu(List<JenisSampah> items) {
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -590,6 +269,8 @@ class _JenisSampahScreenState extends State<JenisSampahScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final repo = KatalogRepository.instance;
+
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
@@ -607,21 +288,66 @@ class _JenisSampahScreenState extends State<JenisSampahScreen> {
           style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
         ),
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 18, 14, 25),
-        itemCount: daftarKategori.length,
-        itemBuilder: (context, index) {
-          final kategori = daftarKategori[index];
+      body: ValueListenableBuilder<bool>(
+        valueListenable: repo.isLoading,
+        builder: (context, loading, _) {
+          return ValueListenableBuilder<List<JenisSampah>>(
+            valueListenable: repo.items,
+            builder: (context, _, _) {
+              final daftarKategori = repo.groupedByKategori();
 
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                kategoriHeader(kategori.nama),
-                daftarKartu(kategori.items),
-              ],
-            ),
+              if (loading && daftarKategori.isEmpty) {
+                return const Center(
+                  child: CircularProgressIndicator(color: teal),
+                );
+              }
+
+              if (daftarKategori.isEmpty) {
+                return RefreshIndicator(
+                  color: teal,
+                  onRefresh: () => _loadData(forceRefresh: true),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      const SizedBox(height: 180),
+                      Center(
+                        child: Text(
+                          _errorMessage ?? 'Belum ada data jenis sampah.',
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return RefreshIndicator(
+                color: teal,
+                onRefresh: () => _loadData(forceRefresh: true),
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(14, 18, 14, 25),
+                  itemCount: daftarKategori.length,
+                  itemBuilder: (context, index) {
+                    final kategori = daftarKategori[index];
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 28),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          kategoriHeader(kategori.nama),
+                          daftarKartu(kategori.items),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              );
+            },
           );
         },
       ),

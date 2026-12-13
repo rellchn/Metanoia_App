@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../models/registration_draft.dart';
 import 'complete_profile_screen.dart';
 
 class RegistrationSuccessScreen extends StatelessWidget {
-  const RegistrationSuccessScreen({super.key});
+  final RegistrationDraft? registrationDraft;
+
+  const RegistrationSuccessScreen({super.key, this.registrationDraft});
 
   static const Color teal = Color(0xFF5B8E8B);
   static const Color background = Color(0xFFEEEEEE);
@@ -131,8 +134,9 @@ class RegistrationSuccessScreen extends StatelessWidget {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (context) =>
-                                      const CompleteProfileScreen(),
+                                  builder: (context) => CompleteProfileScreen(
+                                    registrationDraft: registrationDraft,
+                                  ),
                                 ),
                               );
                             },

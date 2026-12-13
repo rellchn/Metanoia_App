@@ -1,67 +1,174 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'nota_transaksi_screen.dart';
+import '../../models/setoran.dart';
+import '../../services/api_client.dart';
+import '../../services/riwayat_service.dart';
+import '../../utils/formatters.dart';
+import '../../utils/riwayat_grouping.dart';
 import 'app_bottom_navigation.dart';
 import 'informasi_screen.dart';
+import 'nota_transaksi_screen.dart';
 import 'saya_screen.dart';
+import 'scan_qr_screen.dart';
 
-class Transaksi {
-  final String tanggal;
-  final List<Map<String, dynamic>> items;
-  final int total;
-
-  const Transaksi({
-    required this.tanggal,
-    required this.items,
-    required this.total,
-  });
-}
-
-class RiwayatScreen extends StatelessWidget {
+class RiwayatScreen extends StatefulWidget {
   const RiwayatScreen({super.key});
 
+  @override
+  State<RiwayatScreen> createState() => _RiwayatScreenState();
+}
+
+class _RiwayatScreenState extends State<RiwayatScreen> {
   static const Color teal = Color(0xFF5B8E8B);
   static const Color background = Color(0xFFEEEEEE);
 
-  static const List<Transaksi> daftarTransaksi = [
-    Transaksi(
-      tanggal: 'Rabu, 7 Okt 2026',
-      items: [
-        {'nama': 'Botol (P10)', 'berat': '2 Kg', 'harga': 10000},
-        {'nama': 'Gelas Sablon (P09)', 'berat': '7 Kg', 'harga': 20000},
-      ],
-      total: 30000,
-    ),
-    Transaksi(
-      tanggal: 'Minggu, 11 Okt 2026',
-      items: [
-        {'nama': 'Botol (P10)', 'berat': '2 Kg', 'harga': 10000},
-        {'nama': 'Gelas Sablon (P09)', 'berat': '7 Kg', 'harga': 20000},
-      ],
-      total: 30000,
-    ),
-  ];
+  final ScrollController _scrollController = ScrollController();
+  final List<Setoran> _setoranList = [];
 
-  String formatRupiah(int nominal) {
-    final angka = nominal.toString();
-    final buffer = StringBuffer();
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  int _currentPage = 1;
+  bool _hasMore = false;
+  String? _errorMessage;
 
-    for (int i = 0; i < angka.length; i++) {
-      buffer.write(angka[i]);
-      final sisa = angka.length - i - 1;
-      if (sisa > 0 && sisa % 3 == 0) {
-        buffer.write('.');
-      }
-    }
-
-    return 'Rp ${buffer.toString()}';
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    _loadInitial();
   }
 
-  void bukaNota(BuildContext context, Transaksi transaksi) {
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _isLoadingMore || !_hasMore) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 150) {
+      _loadMore();
+    }
+  }
+
+  Future<void> _loadInitial() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final page = await RiwayatService.instance.fetchRiwayatSetoran(page: 1);
+      if (!mounted) return;
+      setState(() {
+        _setoranList
+          ..clear()
+          ..addAll(page.items);
+        _currentPage = page.currentPage;
+        _hasMore = page.hasMore;
+        _isLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = e.displayMessage;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorMessage = 'Gagal memuat riwayat setoran.';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Gagal memuat riwayat setoran.')),
+      );
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_isLoadingMore || !_hasMore) return;
+    setState(() {
+      _isLoadingMore = true;
+    });
+
+    try {
+      final nextPage = _currentPage + 1;
+      final page = await RiwayatService.instance.fetchRiwayatSetoran(
+        page: nextPage,
+      );
+      if (!mounted) return;
+      setState(() {
+        _setoranList.addAll(page.items);
+        _currentPage = page.currentPage;
+        _hasMore = page.hasMore;
+        _isLoadingMore = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingMore = false;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingMore = false;
+      });
+    }
+  }
+
+  Future<void> _bukaNotaGroup(RiwayatTanggalGroup group) async {
+    if (group.setoranList.isEmpty) return;
+
+    if (group.setoranList.length == 1) {
+      final setoran = group.setoranList.first;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => NotaTransaksiScreen(
+            notaId: setoran.effectiveNotaId,
+            initialSetoran: setoran,
+          ),
+        ),
+      );
+      return;
+    }
+
+    final chosen = await showDialog<Setoran>(
+      context: context,
+      builder: (dialogContext) {
+        return SimpleDialog(
+          title: const Text('Pilih Nota Setoran'),
+          children: group.setoranList.asMap().entries.map((entry) {
+            final idx = entry.key + 1;
+            final setoran = entry.value;
+            return SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, setoran),
+              child: Text(
+                'Setoran #$idx - ${AppFormatters.rupiah(setoran.totalNilai)}',
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+
+    if (chosen == null || !mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => NotaTransaksiScreen(transaksi: transaksi),
+        builder: (context) => NotaTransaksiScreen(
+          notaId: chosen.effectiveNotaId,
+          initialSetoran: chosen,
+        ),
       ),
     );
   }
@@ -72,89 +179,12 @@ class RiwayatScreen extends StatelessWidget {
     ).showSnackBar(SnackBar(content: Text('$feature akan segera tersedia.')));
   }
 
-  Widget buildBottomNavigation(BuildContext context) {
-    return Container(
-      height: 70,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            blurRadius: 8,
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _RiwayatNavItem(
-            icon: Icons.home_outlined,
-            label: 'Beranda',
-            selected: false,
-            onTap: () => Navigator.pop(context),
-          ),
-
-          _RiwayatNavItem(
-            icon: Icons.history,
-            label: 'Riwayat',
-            selected: true,
-            onTap: () {},
-          ),
-
-          Transform.translate(
-            offset: const Offset(0, -12),
-            child: GestureDetector(
-              onTap: () => showComingSoon(context, 'Scan'),
-              child: Container(
-                width: 65,
-                height: 65,
-                decoration: BoxDecoration(
-                  color: teal,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 4),
-                ),
-                child: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.qr_code_scanner, color: Colors.white, size: 27),
-                    Text(
-                      'SCAN HERE',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 6,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          _RiwayatNavItem(
-            icon: Icons.info_outline,
-            label: 'Informasi',
-            selected: false,
-            onTap: () => showComingSoon(context, 'Informasi'),
-          ),
-
-          _RiwayatNavItem(
-            icon: Icons.person_outline,
-            label: 'Saya',
-            selected: false,
-            onTap: () => showComingSoon(context, 'Profil'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final groups = groupSetoranByDate(_setoranList);
+
     return Scaffold(
       backgroundColor: background,
-
       appBar: AppBar(
         backgroundColor: teal,
         foregroundColor: Colors.white,
@@ -165,129 +195,155 @@ class RiwayatScreen extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
-
-      body: ListView.builder(
-        padding: const EdgeInsets.all(14),
-        itemCount: daftarTransaksi.length,
-        itemBuilder: (context, index) {
-          final transaksi = daftarTransaksi[index];
-
-          return Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFD0D0D0),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  transaksi.tanggal,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+      body: _isLoading && _setoranList.isEmpty
+          ? const Center(child: CircularProgressIndicator(color: teal))
+          : groups.isEmpty
+          ? RefreshIndicator(
+              color: teal,
+              onRefresh: _loadInitial,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: [
+                  const SizedBox(height: 180),
+                  Center(
+                    child: Text(
+                      _errorMessage ?? 'Belum ada riwayat setoran.',
+                      style: const TextStyle(color: Colors.grey, fontSize: 14),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 7),
+                ],
+              ),
+            )
+          : RefreshIndicator(
+              color: teal,
+              onRefresh: _loadInitial,
+              child: ListView.builder(
+                controller: _scrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(14),
+                itemCount: groups.length + (_isLoadingMore ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (index >= groups.length) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: CircularProgressIndicator(color: teal),
+                      ),
+                    );
+                  }
 
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(8),
-                  color: const Color(0xFFF5F5F5),
-                  child: Column(
-                    children: transaksi.items.map((item) {
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Row(
+                  final group = groups[index];
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD0D0D0),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          group.tanggalLabel,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(8),
+                          color: const Color(0xFFF5F5F5),
+                          child: Column(
+                            children: group.items.map((item) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item.labelItem,
+                                        style: const TextStyle(fontSize: 10),
+                                      ),
+                                    ),
+                                    Text(
+                                      AppFormatters.beratKg(item.berat),
+                                      style: const TextStyle(fontSize: 10),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            Expanded(
-                              child: Text(
-                                item['nama'].toString(),
-                                style: const TextStyle(fontSize: 10),
-                              ),
+                            const Text(
+                              'Total Transaksi : ',
+                              style: TextStyle(fontSize: 12),
                             ),
                             Text(
-                              item['berat'].toString(),
-                              style: const TextStyle(fontSize: 10),
+                              AppFormatters.rupiah(group.totalNilai),
+                              style: const TextStyle(
+                                color: teal,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-
-                const SizedBox(height: 5),
-
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    const Text(
-                      'Total Transaksi : ',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    Text(
-                      formatRupiah(transaksi.total),
-                      style: const TextStyle(
-                        color: teal,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 5),
-
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: SizedBox(
-                    height: 30,
-                    child: ElevatedButton(
-                      onPressed: () => bukaNota(context, transaksi),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: teal,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 22),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(7),
+                        const SizedBox(height: 5),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: SizedBox(
+                            height: 30,
+                            child: ElevatedButton(
+                              onPressed: () => _bukaNotaGroup(group),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: teal,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                              ),
+                              child: const Text(
+                                'Detail',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                      child: const Text(
-                        'Detail',
-                        style: TextStyle(fontSize: 12),
-                      ),
+                      ],
                     ),
-                  ),
-                ),
-              ],
+                  );
+                },
+              ),
             ),
-          );
-        },
-      ),
-
-      // NAVBAR BAWAH
       bottomNavigationBar: AppBottomNavigation(
         selectedIndex: 1,
         onTap: (index) {
           switch (index) {
             case 0:
-              // Kembali ke Beranda
               Navigator.pop(context);
               break;
-
             case 1:
-              // Tetap di halaman Riwayat
               break;
-
             case 2:
-              // Menu Scan
-              showComingSoon(context, 'Scan');
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ScanQrScreen()),
+              );
               break;
-
             case 3:
-              // Pindah ke Informasi
               Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -295,9 +351,7 @@ class RiwayatScreen extends StatelessWidget {
                 ),
               );
               break;
-
             case 4:
-              // Pindah ke Profil Saya
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const SayaScreen()),
@@ -305,47 +359,6 @@ class RiwayatScreen extends StatelessWidget {
               break;
           }
         },
-      ),
-    );
-  }
-}
-
-class _RiwayatNavItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _RiwayatNavItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? const Color(0xFF5B8E8B) : Colors.grey;
-
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        width: 58,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 25, color: color),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 8,
-                color: color,
-                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

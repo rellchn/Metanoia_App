@@ -54,6 +54,9 @@ app.*.map.json
 
 # Local configuration
 android/local.properties
+key.properties
+*.jks
+*.keystore
 
 # Temporary files
 *.tmp

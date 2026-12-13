@@ -1,10 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/nasabah.dart';
+import '../../models/notifikasi_item.dart';
+import '../../models/penarikan.dart';
+import '../../repositories/notifikasi_repository.dart';
+import '../../services/api_client.dart';
+import '../../services/auth_services.dart';
+import '../../services/penarikan_service.dart';
+import '../../services/session_manager.dart';
+import '../../utils/formatters.dart';
 import 'pesan_masuk_screen.dart';
 import 'riwayat_screen.dart';
 import 'informasi_screen.dart';
+import 'jenis_sampah_screen.dart';
+import 'pengajuan_penarikan_detail_screen.dart';
 import 'saya_screen.dart';
-import 'pengajuan_penarikan_store.dart';
+import 'scan_qr_screen.dart';
 import 'kategori_sampah/kategori_plastik_screen.dart';
 import 'kategori_sampah/kategori_sampah_screen.dart';
 
@@ -18,12 +29,12 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const Color teal = Color(0xFF5B8E8B);
   static const Color background = Color(0xFFEEEEEE);
-  static const int saldoSaatIni = 540000;
 
   int selectedIndex = 0;
   int _currentAnnouncementIndex = 0;
 
   String? _notificationMessage;
+  Penarikan? _lastSubmittedPenarikan;
 
   final PageController announcementController = PageController();
 
@@ -33,20 +44,31 @@ class _HomeScreenState extends State<HomeScreen> {
     'assets/images/Pengumuman_3.png',
   ];
 
-  String formatRupiah(int nominal) {
-    final angka = nominal.toString();
-    final buffer = StringBuffer();
+  @override
+  void initState() {
+    super.initState();
+    _refreshData(silent: true);
+  }
 
-    for (int i = 0; i < angka.length; i++) {
-      buffer.write(angka[i]);
-      final sisa = angka.length - i - 1;
-
-      if (sisa > 0 && sisa % 3 == 0) {
-        buffer.write('.');
+  Future<void> _refreshData({bool silent = false}) async {
+    try {
+      await Future.wait([
+        AuthService.instance.fetchMe(),
+        NotifikasiRepository.instance.refresh(),
+      ]);
+    } on ApiException catch (e) {
+      if (!silent && mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+      }
+    } catch (_) {
+      if (!silent && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal memuat data terbaru.')),
+        );
       }
     }
-
-    return 'Rp ${buffer.toString()}';
   }
 
   void showComingSoon(String feature) {
@@ -59,23 +81,43 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _showWithdrawalDialog() async {
-    final berhasil = await showDialog<bool>(
+    final nasabah = Session.current;
+    if (nasabah != null && !nasabah.bolehTarik) {
+      final tanggalText = nasabah.tanggalBolehTarik != null
+          ? AppFormatters.tanggalSlash(nasabah.tanggalBolehTarik!)
+          : 'tanggal yang ditentukan';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Penarikan dapat diajukan mulai $tanggalText')),
+      );
+      return;
+    }
+
+    final result = await showDialog<_WithdrawalDialogResult>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
         return _WithdrawalDialog(
-          saldoSaatIni: saldoSaatIni,
-          formatRupiah: formatRupiah,
+          saldoSaatIni: nasabah?.saldo ?? 0,
+          formatRupiah: AppFormatters.rupiah,
         );
       },
     );
 
-    if (!mounted) return;
+    if (!mounted || result == null) return;
 
-    if (berhasil == true) {
+    if (result.errorMessage != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(result.errorMessage!)));
+      return;
+    }
+
+    if (result.penarikan != null) {
       setState(() {
+        _lastSubmittedPenarikan = result.penarikan;
         _notificationMessage = 'Pengajuan penarikan saldo berhasil dikirim.';
       });
+      await _refreshData(silent: true);
     }
   }
 
@@ -98,9 +140,13 @@ class _HomeScreenState extends State<HomeScreen> {
             _buildHeader(),
 
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(23, 42, 23, 20),
-                children: [
+              child: RefreshIndicator(
+                color: teal,
+                onRefresh: () => _refreshData(silent: false),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(23, 42, 23, 20),
+                  children: [
                   const Text(
                     'Jadwal Buka',
                     style: TextStyle(
@@ -127,7 +173,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       GestureDetector(
-                        onTap: () => showComingSoon('Semua pengumuman'),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const InformasiScreen(),
+                            ),
+                          );
+                        },
                         child: const Text(
                           'Lihat semua',
                           style: TextStyle(color: teal, fontSize: 10),
@@ -154,7 +207,14 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ),
                       GestureDetector(
-                        onTap: () => showComingSoon('Semua kategori'),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const JenisSampahScreen(),
+                            ),
+                          );
+                        },
                         child: const Text(
                           'Selengkapnya',
                           style: TextStyle(fontSize: 9, color: teal),
@@ -195,17 +255,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             MaterialPageRoute(
                               builder: (context) => const KategoriSampahScreen(
                                 namaKategori: 'Kertas',
-                                daftarKode: [
-                                  'K01',
-                                  'K02',
-                                  'K03',
-                                  'K04',
-                                  'KOS',
-                                  'K06',
-                                  'K07',
-                                  'K09',
-                                  'K10',
-                                ],
                               ),
                             ),
                           );
@@ -220,15 +269,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             MaterialPageRoute(
                               builder: (context) => const KategoriSampahScreen(
                                 namaKategori: 'Logam',
-                                daftarKode: [
-                                  'A3',
-                                  'L01',
-                                  '501',
-                                  '502',
-                                  '503',
-                                  'T01',
-                                  'T02',
-                                ],
                               ),
                             ),
                           );
@@ -243,7 +283,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             MaterialPageRoute(
                               builder: (context) => const KategoriSampahScreen(
                                 namaKategori: 'Kaca',
-                                daftarKode: ['808', '809', '810', '811'],
                               ),
                             ),
                           );
@@ -252,6 +291,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ],
+              ),
               ),
             ),
           ],
@@ -279,25 +319,52 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       child: Row(
         children: [
-          const CircleAvatar(
-            radius: 17,
-            backgroundColor: teal,
-            child: Icon(Icons.notifications, color: Colors.white, size: 19),
-          ),
-          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Pengajuan Penarikan',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  _notificationMessage!,
-                  style: const TextStyle(fontSize: 10),
-                ),
-              ],
+            child: InkWell(
+              onTap: _lastSubmittedPenarikan == null
+                  ? null
+                  : () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PengajuanPenarikanDetailScreen(
+                            penarikan: _lastSubmittedPenarikan,
+                          ),
+                        ),
+                      );
+                    },
+              child: Row(
+                children: [
+                  const CircleAvatar(
+                    radius: 17,
+                    backgroundColor: teal,
+                    child: Icon(
+                      Icons.notifications,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Pengajuan Penarikan',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          _notificationMessage!,
+                          style: const TextStyle(fontSize: 10),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           IconButton(
@@ -314,92 +381,127 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHeader() {
-    return SizedBox(
-      height: 194,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            width: double.infinity,
-            height: 194,
-            decoration: const BoxDecoration(
-              color: teal,
-              borderRadius: BorderRadius.only(
-                bottomLeft: Radius.circular(18),
-                bottomRight: Radius.circular(18),
-              ),
-            ),
-          ),
+    return ValueListenableBuilder<Nasabah?>(
+      valueListenable: Session.nasabah,
+      builder: (context, nasabah, _) {
+        final namaNasabah = nasabah?.nama ?? '';
+        final saldoNasabah = nasabah?.saldo ?? 0;
 
-          Positioned(
-            right: -55,
-            top: -105,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.13),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-
-          Positioned(
-            right: 18,
-            top: 14,
-            child: IconButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const PesanMasukScreen(),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.mail_outline, color: Colors.white),
-            ),
-          ),
-
-          Positioned(
-            left: 23,
-            top: 65,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Selamat Datang',
-                  style: TextStyle(color: Colors.white, fontSize: 14),
-                ),
-                const SizedBox(height: 3),
-                const Text(
-                  'Hafidh Tedi Setiawan',
-                  style: TextStyle(
-                    color: Color(0xFFFFD34F),
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+        return SizedBox(
+          height: 194,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: double.infinity,
+                height: 194,
+                decoration: const BoxDecoration(
+                  color: teal,
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(18),
+                    bottomRight: Radius.circular(18),
                   ),
                 ),
-                const SizedBox(height: 34),
-                const Text(
-                  'Buat lingkunganmu menjadi lebih baik!',
-                  style: TextStyle(color: Colors.white, fontSize: 10),
-                ),
-              ],
-            ),
-          ),
+              ),
 
-          Positioned(
-            left: 23,
-            right: 23,
-            bottom: -29,
-            child: _buildBalanceCard(),
+              Positioned(
+                right: -55,
+                top: -105,
+                child: Container(
+                  width: 190,
+                  height: 190,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.13),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+
+              Positioned(
+                right: 18,
+                top: 14,
+                child: ValueListenableBuilder<List<NotifikasiItem>>(
+                  valueListenable: NotifikasiRepository.instance.daftar,
+                  builder: (context, items, _) {
+                    final hasUnread = items.any((item) => !item.sudahDibaca);
+                    return IconButton(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const PesanMasukScreen(),
+                          ),
+                        );
+                      },
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Icon(Icons.mail_outline, color: Colors.white),
+                          if (hasUnread)
+                            Positioned(
+                              right: -2,
+                              top: -2,
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: const BoxDecoration(
+                                  color: Colors.redAccent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              Positioned(
+                left: 23,
+                top: 65,
+                right: 70,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Selamat Datang',
+                      style: TextStyle(color: Colors.white, fontSize: 14),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      namaNasabah,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFFFD34F),
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 34),
+                    const Text(
+                      'Buat lingkunganmu menjadi lebih baik!',
+                      style: TextStyle(color: Colors.white, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+
+              Positioned(
+                left: 23,
+                right: 23,
+                bottom: -29,
+                child: _buildBalanceCard(saldoNasabah),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildBalanceCard() {
+  Widget _buildBalanceCard(int saldo) {
     return Container(
       height: 59,
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -429,7 +531,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(fontSize: 10, color: Colors.black54),
                 ),
                 Text(
-                  formatRupiah(saldoSaatIni),
+                  AppFormatters.rupiah(saldo),
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -596,7 +698,12 @@ class _HomeScreenState extends State<HomeScreen> {
           Transform.translate(
             offset: const Offset(0, -12),
             child: GestureDetector(
-              onTap: () => showComingSoon('Setor sampah'),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const ScanQrScreen()),
+                );
+              },
               child: Container(
                 width: 67,
                 height: 67,
@@ -719,6 +826,13 @@ class _CategoryCard extends StatelessWidget {
   }
 }
 
+class _WithdrawalDialogResult {
+  final Penarikan? penarikan;
+  final String? errorMessage;
+
+  const _WithdrawalDialogResult({this.penarikan, this.errorMessage});
+}
+
 class _WithdrawalDialog extends StatefulWidget {
   final int saldoSaatIni;
   final String Function(int) formatRupiah;
@@ -738,6 +852,7 @@ class _WithdrawalDialogState extends State<_WithdrawalDialog> {
   final TextEditingController catatanController = TextEditingController();
 
   String? errorNominal;
+  bool isSubmitting = false;
 
   @override
   void dispose() {
@@ -746,7 +861,7 @@ class _WithdrawalDialogState extends State<_WithdrawalDialog> {
     super.dispose();
   }
 
-  void _kirimPengajuan() {
+  Future<void> _kirimPengajuan() async {
     final nominal =
         int.tryParse(
           nominalController.text.replaceAll(RegExp(r'[^0-9]'), ''),
@@ -765,12 +880,37 @@ class _WithdrawalDialogState extends State<_WithdrawalDialog> {
 
     if (errorNominal != null) return;
 
-    PengajuanPenarikanStore.tambah(
-      nominal: nominal,
-      catatan: catatanController.text.trim(),
-    );
+    setState(() {
+      isSubmitting = true;
+    });
 
-    Navigator.of(context).pop(true);
+    try {
+      final penarikan = await PenarikanService.instance.ajukanPenarikan(
+        nominal: nominal,
+        catatan: catatanController.text.trim(),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(_WithdrawalDialogResult(penarikan: penarikan));
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      String message = e.displayMessage;
+      final rawTanggal = e.body?['tanggal_boleh_tarik'];
+      if (rawTanggal != null) {
+        final dt = DateTime.tryParse(rawTanggal.toString());
+        if (dt != null) {
+          message =
+              'Penarikan dapat diajukan mulai ${AppFormatters.tanggalSlash(dt)}';
+        }
+      }
+      Navigator.of(context).pop(_WithdrawalDialogResult(errorMessage: message));
+    } catch (_) {
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        const _WithdrawalDialogResult(
+          errorMessage: 'Gagal mengirim pengajuan penarikan.',
+        ),
+      );
+    }
   }
 
   @override
@@ -872,7 +1012,7 @@ class _WithdrawalDialogState extends State<_WithdrawalDialog> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: _kirimPengajuan,
+            onPressed: isSubmitting ? null : _kirimPengajuan,
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF5B8E8B),
               foregroundColor: Colors.white,
@@ -882,15 +1022,26 @@ class _WithdrawalDialogState extends State<_WithdrawalDialog> {
                 borderRadius: BorderRadius.circular(7),
               ),
             ),
-            child: const Text('Kirim Pengajuan'),
+            child: isSubmitting
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text('Kirim Pengajuan'),
           ),
         ),
         SizedBox(
           width: double.infinity,
           child: TextButton(
-            onPressed: () {
-              Navigator.of(context).pop(false);
-            },
+            onPressed: isSubmitting
+                ? null
+                : () {
+                    Navigator.of(context).pop();
+                  },
             child: const Text('Batal', style: TextStyle(color: Colors.black54)),
           ),
         ),

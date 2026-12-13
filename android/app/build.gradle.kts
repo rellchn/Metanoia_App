@@ -1,7 +1,32 @@
+import java.util.Properties
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val isReleaseTaskRequested = gradle.startParameter.taskNames.any {
+    it.contains("release", ignoreCase = true)
+}
+
+if (isReleaseTaskRequested) {
+    if (!keystorePropertiesFile.exists()) {
+        throw GradleException("key.properties tidak ditemukan (${keystorePropertiesFile.absolutePath}).")
+    }
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+
+gradle.taskGraph.whenReady {
+    val hasReleaseTaskInGraph = allTasks.any {
+        it.name.contains("release", ignoreCase = true)
+    }
+    if (hasReleaseTaskInGraph && !keystorePropertiesFile.exists()) {
+        throw GradleException("key.properties tidak ditemukan (${keystorePropertiesFile.absolutePath}).")
+    }
 }
 
 android {
@@ -15,8 +40,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.metanoia"
+        applicationId = "id.bsse.metanoia"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -29,11 +53,41 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (isReleaseTaskRequested) {
+                val storeFilePath = keystoreProperties.getProperty("storeFile")?.trim()
+                val reqKeyAlias = keystoreProperties.getProperty("keyAlias")?.trim()
+                val reqKeyPassword = keystoreProperties.getProperty("keyPassword")?.trim()
+                val reqStorePassword = keystoreProperties.getProperty("storePassword")?.trim()
+
+                if (storeFilePath.isNullOrEmpty() ||
+                    reqKeyAlias.isNullOrEmpty() ||
+                    reqKeyPassword.isNullOrEmpty() ||
+                    reqStorePassword.isNullOrEmpty()
+                ) {
+                    throw GradleException(
+                        "key.properties harus berisi storePassword, keyPassword, keyAlias, dan storeFile."
+                    )
+                }
+
+                val appRelativeStore = file(storeFilePath)
+                val rootRelativeStore = rootProject.file(storeFilePath)
+                storeFile = if (appRelativeStore.exists() || !rootRelativeStore.exists()) {
+                    appRelativeStore
+                } else {
+                    rootRelativeStore
+                }
+                storePassword = reqStorePassword
+                keyAlias = reqKeyAlias
+                keyPassword = reqKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

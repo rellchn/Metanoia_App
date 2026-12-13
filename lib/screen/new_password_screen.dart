@@ -263,24 +263,15 @@ class _NewPasswordScreenState extends State<NewPasswordScreen> {
     }
 
     setState(() {
-      isLoading = true;
       showMismatchError = false;
     });
 
-    // SIMULASI PROSES PERUBAHAN PASSWORD
-    // Nantinya hubungkan ke Firebase atau API.
-    await Future.delayed(const Duration(seconds: 2));
-
-    if (!mounted) return;
-
-    setState(() {
-      isLoading = false;
-    });
-
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Password berhasil diperbarui!')),
+      const SnackBar(
+        content: Text(
+          'Fitur lupa password belum tersedia. Hubungi petugas BSSE.',
+        ),
+      ),
     );
-
-    Navigator.popUntil(context, (route) => route.isFirst);
   }
 }

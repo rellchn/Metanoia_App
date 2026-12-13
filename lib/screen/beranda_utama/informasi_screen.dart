@@ -5,6 +5,7 @@ import 'saya_screen.dart';
 import 'panduan_pemilahan_screen.dart';
 import 'tentang_bsse_screen.dart';
 import 'jenis_sampah_screen.dart';
+import 'scan_qr_screen.dart';
 
 class InformasiScreen extends StatelessWidget {
   const InformasiScreen({super.key});
@@ -109,7 +110,10 @@ class InformasiScreen extends StatelessWidget {
           if (index == 0 || index == 1) {
             Navigator.pop(context);
           } else if (index == 2) {
-            bukaHalaman(context, 'Scan');
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ScanQrScreen()),
+            );
           } else if (index == 4) {
             Navigator.pushReplacement(
               context,

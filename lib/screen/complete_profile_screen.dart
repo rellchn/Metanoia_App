@@ -1,8 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../models/registration_draft.dart';
+import '../services/api_client.dart';
+import '../services/auth_services.dart';
+import 'beranda_utama/home_screen.dart';
+
 class CompleteProfileScreen extends StatefulWidget {
-  const CompleteProfileScreen({super.key});
+  final RegistrationDraft? registrationDraft;
+
+  const CompleteProfileScreen({super.key, this.registrationDraft});
 
   @override
   State<CompleteProfileScreen> createState() => _CompleteProfileScreenState();
@@ -14,6 +21,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   final nameController = TextEditingController();
   final nikController = TextEditingController();
   final addressController = TextEditingController();
+  bool isLoading = false;
 
   @override
   void dispose() {
@@ -121,30 +129,7 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                       width: double.infinity,
                       height: 37,
                       child: ElevatedButton(
-                        onPressed: () {
-                          if (nameController.text.trim().isEmpty ||
-                              nikController.text.length != 16 ||
-                              addressController.text.trim().isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Lengkapi semua data dengan benar!',
-                                ),
-                              ),
-                            );
-                            return;
-                          }
-
-                          // TODO: Kirim data profil ke API backend.
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Validasi data berhasil. '
-                                'Penyimpanan server belum tersedia.',
-                              ),
-                            ),
-                          );
-                        },
+                        onPressed: isLoading ? null : _submitRegistration,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: teal,
                           foregroundColor: Colors.white,
@@ -153,13 +138,22 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                             borderRadius: BorderRadius.circular(5),
                           ),
                         ),
-                        child: const Text(
-                          'Simpan & Lanjutkan',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        child: isLoading
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Simpan & Lanjutkan',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                       ),
                     ),
                   ],
@@ -170,5 +164,73 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _submitRegistration() async {
+    final nama = nameController.text.trim();
+    final nik = nikController.text.trim();
+    final alamat = addressController.text.trim();
+
+    if (nama.isEmpty || nik.length != 16 || alamat.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Lengkapi semua data dengan benar!')),
+      );
+      return;
+    }
+
+    final draft = widget.registrationDraft;
+    if (draft == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Data pendaftaran tidak lengkap. Silakan ulangi dari awal.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      await AuthService.instance.register(
+        nama: nama,
+        nik: nik,
+        noTelp: draft.noTelp,
+        alamat: alamat,
+        password: draft.password,
+        passwordConfirmation: draft.passwordConfirmation,
+      );
+
+      await AuthService.instance.login(
+        noTelp: draft.noTelp,
+        password: draft.password,
+      );
+
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Terjadi kesalahan saat mendaftar.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 }

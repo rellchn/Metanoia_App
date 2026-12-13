@@ -1,14 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../models/jenis_sampah.dart';
+import '../../../repositories/katalog_repository.dart';
+import '../../../services/api_client.dart';
+import '../../../utils/formatters.dart';
+
 class KategoriSampahScreen extends StatefulWidget {
   final String namaKategori;
-  final List<String> daftarKode;
 
-  const KategoriSampahScreen({
-    super.key,
-    required this.namaKategori,
-    required this.daftarKode,
-  });
+  const KategoriSampahScreen({super.key, required this.namaKategori});
 
   @override
   State<KategoriSampahScreen> createState() => _KategoriSampahScreenState();
@@ -19,14 +19,45 @@ class _KategoriSampahScreenState extends State<KategoriSampahScreen> {
   static const Color background = Color(0xFFEEEEEE);
   static const Color yellow = Color(0xFFF5D77C);
 
+  String? _errorMessage;
+
   @override
   void initState() {
     super.initState();
-
+    _loadData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _tampilkanPeringatan();
     });
+  }
+
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    setState(() {
+      _errorMessage = null;
+    });
+
+    try {
+      await KatalogRepository.instance.load(forceRefresh: forceRefresh);
+      if (mounted) setState(() {});
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.displayMessage;
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.displayMessage)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Gagal memuat data kategori ${widget.namaKategori}.';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal memuat data kategori ${widget.namaKategori}.'),
+        ),
+      );
+    }
   }
 
   void _tampilkanPeringatan() {
@@ -85,6 +116,8 @@ class _KategoriSampahScreenState extends State<KategoriSampahScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final repo = KatalogRepository.instance;
+
     return Scaffold(
       backgroundColor: background,
       appBar: AppBar(
@@ -97,19 +130,67 @@ class _KategoriSampahScreenState extends State<KategoriSampahScreen> {
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
       ),
-      body: GridView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
-        itemCount: widget.daftarKode.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
-          childAspectRatio: 2.5,
-        ),
-        itemBuilder: (context, index) {
-          final kode = widget.daftarKode[index];
+      body: ValueListenableBuilder<bool>(
+        valueListenable: repo.isLoading,
+        builder: (context, loading, _) {
+          return ValueListenableBuilder<List<JenisSampah>>(
+            valueListenable: repo.items,
+            builder: (context, _, _) {
+              final items = repo.byKategori(widget.namaKategori);
 
-          return _KartuJenisSampah(kode: kode, teal: teal, yellow: yellow);
+              if (loading && items.isEmpty) {
+                return const Center(
+                  child: CircularProgressIndicator(color: teal),
+                );
+              }
+
+              if (items.isEmpty) {
+                return RefreshIndicator(
+                  color: teal,
+                  onRefresh: () => _loadData(forceRefresh: true),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      const SizedBox(height: 160),
+                      Center(
+                        child: Text(
+                          _errorMessage ??
+                              'Belum ada jenis sampah ${widget.namaKategori}.',
+                          style: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              return RefreshIndicator(
+                color: teal,
+                onRefresh: () => _loadData(forceRefresh: true),
+                child: GridView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
+                  itemCount: items.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                    childAspectRatio: 2.5,
+                  ),
+                  itemBuilder: (context, index) {
+                    return _KartuJenisSampah(
+                      item: items[index],
+                      teal: teal,
+                      yellow: yellow,
+                    );
+                  },
+                ),
+              );
+            },
+          );
         },
       ),
     );
@@ -117,18 +198,25 @@ class _KategoriSampahScreenState extends State<KategoriSampahScreen> {
 }
 
 class _KartuJenisSampah extends StatelessWidget {
-  final String kode;
+  final JenisSampah item;
   final Color teal;
   final Color yellow;
 
   const _KartuJenisSampah({
-    required this.kode,
+    required this.item,
     required this.teal,
     required this.yellow,
   });
 
   @override
   Widget build(BuildContext context) {
+    final hargaText = item.hargaSudahDipilah != null
+        ? AppFormatters.rupiah(item.hargaSudahDipilah!)
+        : 'Belum tersedia';
+    final detailText = item.deskripsi.isNotEmpty
+        ? '${item.nama} - ${item.deskripsi}'
+        : item.nama;
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -142,17 +230,23 @@ class _KartuJenisSampah extends StatelessWidget {
             flex: 4,
             child: Padding(
               padding: const EdgeInsets.all(4),
-              child: Image.asset(
-                'assets/images/jenis_sampah/$kode.png',
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) {
-                  return const Icon(
-                    Icons.recycling,
-                    color: Color(0xFF9DB8B7),
-                    size: 35,
-                  );
-                },
-              ),
+              child: item.gambarUrl != null
+                  ? Image.network(
+                      item.gambarUrl!,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) {
+                        return const Icon(
+                          Icons.recycling,
+                          color: Color(0xFF9DB8B7),
+                          size: 35,
+                        );
+                      },
+                    )
+                  : const Icon(
+                      Icons.recycling,
+                      color: Color(0xFF9DB8B7),
+                      size: 35,
+                    ),
             ),
           ),
           Expanded(
@@ -167,20 +261,25 @@ class _KartuJenisSampah extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          kode,
+                          item.kode,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: teal,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Nama dan deskripsi jenis sampah',
+                        const SizedBox(height: 1),
+                        Text(
+                          detailText,
                           textAlign: TextAlign.center,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 8, color: Colors.black87),
+                          style: const TextStyle(
+                            fontSize: 8,
+                            color: Colors.black87,
+                          ),
                         ),
                       ],
                     ),
@@ -193,12 +292,12 @@ class _KartuJenisSampah extends StatelessWidget {
                     vertical: 3,
                     horizontal: 2,
                   ),
-                  child: const Text(
-                    'Harga: Belum tersedia',
+                  child: Text(
+                    hargaText,
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 7,
                       fontWeight: FontWeight.bold,
                       color: Colors.black87,
